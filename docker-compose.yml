@@ -1,0 +1,36 @@
+version: '3.8'
+
+services:
+  backend:
+    build: ./backend
+    container_name: ml-predictor-backend
+    ports:
+      - "8000:8000"
+    volumes:
+      - model-artifacts:/app/artifacts
+    environment:
+      - ARTIFACTS_DIR=/app/artifacts
+      - DATA_DIR=/app/data
+    restart: always
+
+  trainer:
+    build: ./backend
+    container_name: ml-predictor-trainer
+    volumes:
+      - model-artifacts:/app/artifacts
+    environment:
+      - ARTIFACTS_DIR=/app/artifacts
+      - DATA_DIR=/app/data
+    command: python train_all.py
+
+  frontend:
+    build: ./frontend
+    container_name: ml-predictor-frontend
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+    restart: always
+
+volumes:
+  model-artifacts:
