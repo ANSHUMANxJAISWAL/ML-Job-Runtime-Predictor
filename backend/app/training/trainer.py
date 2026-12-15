@@ -2,24 +2,17 @@ import time
 import numpy as np
 import pandas as pd
 from typing import Dict, Any, Tuple, Optional, Callable, List
-from datetime import datetime
-import joblib
-
-# ML imports
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import PolynomialFeatures
 from sklearn.linear_model import LinearRegression, Ridge
 from sklearn.ensemble import RandomForestRegressor, StackingRegressor
 from sklearn.model_selection import KFold, cross_val_score
-import xgboost as xgb
-import lightgbm as lgb
 
 from app.config import settings
 from app.data.loader import load_dataset
 from app.data.preprocessor import prepare_datasets, DataPreprocessor
 from app.models.registry import model_registry, MedianGroupModel
 from app.training.evaluator import evaluate_model
-from app.training.hyperparameter import optimize_xgboost
 
 def train_and_register_model(
     model_type: str = "ensemble",
@@ -29,6 +22,9 @@ def train_and_register_model(
     status_callback: Optional[Callable[[int, str, Optional[Dict[str, Any]]], None]] = None
 ) -> Dict[str, Any]:
     """
+    import lightgbm as lgb
+    import xgboost as xgb
+
     Orchestrates the entire training pipeline: data loading, preprocessing,
     hyperparameter tuning, model training, cross-validation, evaluation,
     SHAP caching, and registry persistence.
@@ -86,6 +82,7 @@ def train_and_register_model(
     # 4. Optional Hyperparameter Optimization (Optuna) for XGBoost
     best_params = {}
     if model_type in ["xgboost", "ensemble"] and run_hpo:
+        from app.training.hyperparameter import optimize_xgboost
         update_status(35, f"Running Optuna HPO for XGBoost ({hpo_trials} trials)...")
         def optuna_cb(trial_num, val_rmse, params):
             # Report progress during HPO
@@ -95,7 +92,7 @@ def train_and_register_model(
         best_params, _, _ = optimize_xgboost(
             X_train, y_train, 
             n_trials=hpo_trials, 
-            n_jobs=-1,
+            n_jobs=1,
             callback=optuna_cb
         )
         update_status(55, f"HPO complete. Best params found.")

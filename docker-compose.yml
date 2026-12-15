@@ -8,9 +8,14 @@ services:
       - "8000:8000"
     volumes:
       - model-artifacts:/app/artifacts
+      - workload-data:/app/data
     environment:
       - ARTIFACTS_DIR=/app/artifacts
       - DATA_DIR=/app/data
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+    depends_on:
+      trainer:
+        condition: service_completed_successfully
     restart: always
 
   trainer:
@@ -18,6 +23,7 @@ services:
     container_name: ml-predictor-trainer
     volumes:
       - model-artifacts:/app/artifacts
+      - workload-data:/app/data
     environment:
       - ARTIFACTS_DIR=/app/artifacts
       - DATA_DIR=/app/data
@@ -34,3 +40,4 @@ services:
 
 volumes:
   model-artifacts:
+  workload-data:

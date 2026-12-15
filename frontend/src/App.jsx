@@ -1,10 +1,11 @@
-import React, { useEffect } from 'react';
+import React, { lazy, Suspense, useEffect } from 'react';
 import { useAppStore } from './store/appStore';
-import PredictPage from './pages/PredictPage';
-import ExplainPage from './pages/ExplainPage';
-import ModelsPage from './pages/ModelsPage';
-import DataPage from './pages/DataPage';
-import { PlayCircle, Compass, HardDrive, BarChart3, HelpCircle, Layers } from 'lucide-react';
+import { PlayCircle, Compass, HardDrive, BarChart3, Layers } from 'lucide-react';
+
+const PredictPage = lazy(() => import('./pages/PredictPage'));
+const ExplainPage = lazy(() => import('./pages/ExplainPage'));
+const ModelsPage = lazy(() => import('./pages/ModelsPage'));
+const DataPage = lazy(() => import('./pages/DataPage'));
 
 export default function App() {
   const { activeTab, setActiveTab, fetchModels } = useAppStore();
@@ -12,7 +13,7 @@ export default function App() {
   // Load models on startup
   useEffect(() => {
     fetchModels();
-  }, []);
+  }, [fetchModels]);
 
   const tabs = [
     { id: 'predict', label: 'Predictions Workspace', icon: PlayCircle },
@@ -82,7 +83,9 @@ export default function App() {
 
       {/* Main Container */}
       <main className="flex-1 max-w-7xl mx-auto w-full px-6 py-8">
-        {renderActivePage()}
+        <Suspense fallback={<div className="py-16 text-center text-sm text-textSecondary">Loading workspace…</div>}>
+          {renderActivePage()}
+        </Suspense>
       </main>
 
       {/* Footer */}

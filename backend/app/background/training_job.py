@@ -14,6 +14,8 @@ def create_training_job() -> str:
     """
     job_id = str(uuid.uuid4())
     with lock:
+        if any(job["status"] in {"started", "running"} for job in training_jobs.values()):
+            raise RuntimeError("A training job is already running. Wait for it to finish before starting another.")
         training_jobs[job_id] = {
             "job_id": job_id,
             "status": "started",

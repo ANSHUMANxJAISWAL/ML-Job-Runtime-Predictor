@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { Upload, FileSpreadsheet, Download, RefreshCw, AlertTriangle, CheckCircle } from 'lucide-react';
+import { Upload, FileSpreadsheet, Download, RefreshCw, AlertTriangle, CheckCircle, Play } from 'lucide-react';
 import { apiClient, format_runtime_human } from '../api/client';
 
 export default function BatchUpload({ modelId }) {
@@ -16,11 +16,45 @@ export default function BatchUpload({ modelId }) {
 
   // CSV parsing function
   const parseCSVText = (text) => {
-    const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-    if (lines.length === 0) return null;
-    
-    // Headers parsing
-    const headers = lines[0].split(',').map(h => h.trim().replace(/^["']|["']$/g, '').toLowerCase());
+    const parsedRows = [];
+    let row = [];
+    let cell = '';
+    let quoted = false;
+    for (let i = 0; i < text.length; i += 1) {
+      const char = text[i];
+      if (char === '"' && quoted && text[i + 1] === '"') {
+        cell += '"';
+        i += 1;
+      } else if (char === '"') {
+        quoted = !quoted;
+      } else if (char === ',' && !quoted) {
+        row.push(cell.trim());
+        cell = '';
+      } else if ((char === '\n' || char === '\r') && !quoted) {
+        if (char === '\r' && text[i + 1] === '\n') i += 1;
+        row.push(cell.trim());
+        if (row.some(value => value !== '')) parsedRows.push(row);
+        row = [];
+        cell = '';
+      } else {
+        cell += char;
+      }
+    }
+    if (quoted) {
+      setErrorMsg('The CSV contains an unterminated quoted field.');
+      return null;
+    }
+    row.push(cell.trim());
+    if (row.some(value => value !== '')) parsedRows.push(row);
+    if (parsedRows.length < 2) {
+      setErrorMsg('The CSV must contain a header and at least one job.');
+      return null;
+    }
+
+    const headers = parsedRows[0].map((header, index) => {
+      const normalized = header.replace(/^"|"$/g, '').toLowerCase();
+      return index === 0 ? normalized.replace(/^\uFEFF/, '') : normalized;
+    });
     
     // Check required headers
     const required = [
@@ -33,32 +67,58 @@ export default function BatchUpload({ modelId }) {
       setErrorMsg(`Missing required CSV headers: ${missing.join(', ')}`);
       return null;
     }
+    if (new Set(headers).size !== headers.length) {
+      setErrorMsg('The CSV contains duplicate column names.');
+      return null;
+    }
     
-    const rows = [];
-    for (let i = 1; i < lines.length; i++) {
-      const vals = lines[i].split(',').map(v => v.trim().replace(/^["']|["']$/g, ''));
-      if (vals.length < headers.length) continue; // skip corrupted rows
+    const jobs = [];
+    const numericColumns = new Set([
+      'cpu_request', 'memory_request', 'num_tasks', 'priority',
+      'scheduling_class', 'time_of_day_hour', 'day_of_week'
+    ]);
+    for (let i = 1; i < parsedRows.length; i++) {
+      const vals = parsedRows[i];
+      if (vals.length !== headers.length) {
+        setErrorMsg(`CSV row ${i + 1} has ${vals.length} fields; expected ${headers.length}.`);
+        return null;
+      }
       
       const job = {};
-      headers.forEach((h, idx) => {
+      for (let idx = 0; idx < headers.length; idx += 1) {
+        const h = headers[idx];
+        if (!required.includes(h)) continue;
         const val = vals[idx];
-        if ([
-          'cpu_request', 'memory_request', 'num_tasks', 'priority', 
-          'scheduling_class', 'time_of_day_hour', 'day_of_week'
-        ].includes(h)) {
-          job[h] = parseFloat(val);
+        if (numericColumns.has(h)) {
+          job[h] = Number(val);
+          if (!Number.isFinite(job[h])) {
+            setErrorMsg(`CSV row ${i + 1} has an invalid number in ${h}.`);
+            return null;
+          }
         } else {
-          job[h] = val; // job_type string
+          job[h] = val.toLowerCase();
         }
-      });
-      rows.push(job);
+      }
+      if (!['batch', 'service', 'production'].includes(job.job_type)) {
+        setErrorMsg(`CSV row ${i + 1} has an invalid job_type.`);
+        return null;
+      }
+      jobs.push(job);
     }
-    return rows;
+    if (jobs.length > 500) {
+      setErrorMsg('Batch prediction supports at most 500 jobs per file.');
+      return null;
+    }
+    return jobs;
   };
 
   const handleFile = (file) => {
-    if (!file.name.endsWith('.csv')) {
+    if (!file.name.toLowerCase().endsWith('.csv')) {
       setErrorMsg('Invalid file format. Please upload a CSV file.');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setErrorMsg('Batch prediction CSV files must be 5 MB or smaller.');
       return;
     }
     
@@ -76,6 +136,7 @@ export default function BatchUpload({ modelId }) {
         setPreviewRows(jobs.slice(0, 5));
       }
     };
+    reader.onerror = () => setErrorMsg('The selected CSV file could not be read.');
     reader.readAsText(file);
   };
 
@@ -112,10 +173,8 @@ export default function BatchUpload({ modelId }) {
     setErrorMsg('');
     
     try {
-      // Chunk batches if they exceed 500 records
-      const chunkedJobs = parsedJobs.slice(0, 500);
       const payload = {
-        jobs: chunkedJobs,
+        jobs: parsedJobs,
         model_id: modelId
       };
       

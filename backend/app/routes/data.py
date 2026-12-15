@@ -1,6 +1,6 @@
 import pandas as pd
 import numpy as np
-from fastapi import APIRouter, UploadFile, File, HTTPException
+from fastapi import APIRouter, UploadFile, File, HTTPException, Query
 from typing import Dict, Any, List
 from app.config import settings
 from app.data.loader import load_dataset
@@ -8,7 +8,7 @@ from app.data.loader import load_dataset
 router = APIRouter()
 
 @router.get("/data/stats")
-def get_data_stats(mode: str = "synthetic"):
+def get_data_stats(mode: str = Query("synthetic", pattern="^(synthetic|real)$")):
     """
     Computes statistical distribution properties and histograms for visual charts.
     """
@@ -88,7 +88,10 @@ def format_time_label(seconds: float) -> str:
 
 
 @router.get("/data/sample")
-def get_data_sample(mode: str = "synthetic", limit: int = 20):
+def get_data_sample(
+    mode: str = Query("synthetic", pattern="^(synthetic|real)$"),
+    limit: int = Query(20, ge=1, le=100),
+):
     """
     Returns the first 20 records of the raw dataset.
     """
@@ -121,8 +124,14 @@ async def upload_custom_dataset(file: UploadFile = File(...)):
     """
     Uploads a custom CSV workload log. Validates features and stores it in the data directory.
     """
-    if not file.filename.endswith('.csv'):
+    if not file.filename or not file.filename.lower().endswith('.csv'):
         raise HTTPException(status_code=400, detail="Only CSV files are allowed.")
+
+    file.file.seek(0, 2)
+    file_size = file.file.tell()
+    file.file.seek(0)
+    if file_size > 10 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="CSV files must be 10 MB or smaller.")
         
     try:
         # Save uploaded file
@@ -145,10 +154,30 @@ async def upload_custom_dataset(file: UploadFile = File(...)):
                 detail=f"CSV missing required columns: {missing}. Please ensure headers match specifications."
             )
             
-        # Target variable column should also be present if they want to train on it
         if 'actual_runtime' not in df.columns:
-            # We can mock target if it's missing, but warning is better
-            df['actual_runtime'] = 300.0 # fallback default
+            raise HTTPException(status_code=400, detail="CSV must include actual_runtime in seconds to support training and analysis.")
+
+        if df.empty:
+            raise HTTPException(status_code=400, detail="CSV must contain at least one workload record.")
+        if len(df) > 25_000:
+            raise HTTPException(status_code=413, detail="CSV exceeds the 25,000 record limit.")
+        numeric_cols = ['cpu_request', 'memory_request', 'num_tasks', 'priority', 'scheduling_class',
+                        'time_of_day_hour', 'day_of_week', 'actual_runtime']
+        for col in numeric_cols:
+            df[col] = pd.to_numeric(df[col], errors='coerce')
+        if df[numeric_cols].isna().any().any() or not np.isfinite(df[numeric_cols].to_numpy(dtype=float)).all():
+            raise HTTPException(status_code=400, detail="Numeric fields must contain finite values.")
+        if (df['actual_runtime'] <= 0).any() or (df['cpu_request'] <= 0).any() or (df['memory_request'] <= 0).any() or (df['num_tasks'] < 1).any():
+            raise HTTPException(status_code=400, detail="Runtime, CPU, memory, and task count must be positive.")
+        if not df['job_type'].isin(['batch', 'service', 'production']).all():
+            raise HTTPException(status_code=400, detail="job_type values must be batch, service, or production.")
+        ranges = {'cpu_request': (96, False), 'memory_request': (512, False), 'num_tasks': (10000, True),
+                  'priority': (11, True), 'scheduling_class': (3, True),
+                  'time_of_day_hour': (23, True), 'day_of_week': (6, True)}
+        for col, (maximum, integral) in ranges.items():
+            minimum = 0.001 if col in {'cpu_request', 'memory_request'} else (1 if col == 'num_tasks' else 0)
+            if (df[col] < minimum).any() or (df[col] > maximum).any() or (integral and not np.equal(df[col], np.floor(df[col])).all()):
+                raise HTTPException(status_code=400, detail=f"{col} values are outside the supported range.")
             
         # Save as task_events.csv and task_usage.csv to simulate the real trace mode!
         # Write task_events

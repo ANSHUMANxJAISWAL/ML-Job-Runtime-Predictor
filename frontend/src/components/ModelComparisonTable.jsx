@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
-import { Play, Star, ChevronDown, ChevronUp } from 'lucide-react';
-import { format_runtime_human } from '../api/client';
+import { Star, ChevronDown, ChevronUp } from 'lucide-react';
 
 export default function ModelComparisonTable({ models = [], onSetDefault, onSelectModel, activeDefaultId }) {
   const [sortKey, setSortKey] = useState('metrics.rmse');

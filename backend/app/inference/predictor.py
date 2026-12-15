@@ -95,7 +95,7 @@ class Predictor:
             std = 0.25 * pred_log
         else:
             pred_log = float(model.predict(X_processed)[0])
-            pred_seconds = float(np.expm1(pred_log))
+            pred_seconds = float(np.expm1(np.clip(pred_log, 0.0, 700.0)))
             
             # Predict bounds
             if model_type in ["random_forest", "ensemble"]:
@@ -150,8 +150,10 @@ class Predictor:
                 uncertainty_score = 0.30
                 
         # Make sure bounds are mathematically ordered and >= 1 second
-        lower_bound = max(1.0, min(lower_bound, pred_seconds))
-        upper_bound = max(pred_seconds, upper_bound)
+        pred_seconds = max(1.0, pred_seconds) if np.isfinite(pred_seconds) else 1.0
+        lower_bound = max(1.0, min(lower_bound, pred_seconds)) if np.isfinite(lower_bound) else 1.0
+        upper_bound = max(pred_seconds, upper_bound) if np.isfinite(upper_bound) else pred_seconds
+        uncertainty_score = float(np.clip(uncertainty_score, 0.0, 1e6)) if np.isfinite(uncertainty_score) else 1.0
         
         # Format engineered features for JSON serialization
         # (Exclude any numpy data types)

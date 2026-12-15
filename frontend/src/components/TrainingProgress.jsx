@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Loader2, AlertCircle, CheckCircle, RefreshCw, Clock } from 'lucide-react';
+import { Loader2, AlertCircle, CheckCircle, Clock } from 'lucide-react';
 import { useAppStore } from '../store/appStore';
 
 export default function TrainingProgress() {
@@ -16,7 +16,7 @@ export default function TrainingProgress() {
     }, 2000);
 
     return () => clearInterval(interval);
-  }, [trainingStatus]);
+  }, [trainingStatus, checkTrainingStatus]);
 
   if (!trainingStatus) return null;
 

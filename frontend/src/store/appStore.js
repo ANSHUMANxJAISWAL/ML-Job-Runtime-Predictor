@@ -39,6 +39,7 @@ export const useAppStore = create((set, get) => ({
   // Prediction State
   predictionLoading: false,
   currentPrediction: null,
+  currentJob: null,
   currentExplanation: null,
   predictionError: null,
   predictJob: async (jobData) => {
@@ -47,7 +48,7 @@ export const useAppStore = create((set, get) => ({
       // Set the model ID from store setting if not overridden
       const fullData = { ...jobData, model_id: get().selectedModelId };
       const prediction = await apiClient.predict(fullData);
-      set({ currentPrediction: prediction });
+      set({ currentPrediction: prediction, currentJob: fullData });
       
       // Proactively fetch local explanation
       try {
@@ -90,8 +91,9 @@ export const useAppStore = create((set, get) => ({
   trainingLoading: false,
   trainingJobId: null,
   trainingStatus: null,
+  trainingError: null,
   startTraining: async (config) => {
-    set({ trainingLoading: true, trainingStatus: null });
+    set({ trainingLoading: true, trainingStatus: null, trainingError: null });
     try {
       const response = await apiClient.startTraining(config);
       set({ 
@@ -106,7 +108,10 @@ export const useAppStore = create((set, get) => ({
       });
     } catch (err) {
       console.error('Failed to start training:', err);
-      set({ trainingLoading: false });
+      set({
+        trainingLoading: false,
+        trainingError: err.response?.data?.detail || 'Could not start model training.'
+      });
     }
   },
   checkTrainingStatus: async () => {
@@ -123,6 +128,15 @@ export const useAppStore = create((set, get) => ({
       }
     } catch (err) {
       console.error('Failed to check training status:', err);
+      if (err.response?.status === 404) {
+        set({ trainingJobId: null, trainingStatus: {
+          job_id: jobId,
+          status: 'failed',
+          progress_percent: 0,
+          current_step: 'Training status is unavailable. The backend may have restarted.',
+          error: 'Training jobs are held in memory and are lost when the backend restarts.'
+        } });
+      }
     }
   },
   resetTraining: () => set({ trainingJobId: null, trainingStatus: null })

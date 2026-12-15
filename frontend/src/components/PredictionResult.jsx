@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { HelpCircle, ChevronRight, BarChart2, Cpu, DollarSign } from 'lucide-react';
+import { ChevronRight, BarChart2, Cpu, DollarSign } from 'lucide-react';
 import { format_runtime_human } from '../api/client';
 import ConfidenceGauge from './ConfidenceGauge';
 

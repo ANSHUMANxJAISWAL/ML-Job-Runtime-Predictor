@@ -3,7 +3,7 @@ import { useAppStore } from '../store/appStore';
 import { apiClient } from '../api/client';
 import ModelComparisonTable from '../components/ModelComparisonTable';
 import TrainingProgress from '../components/TrainingProgress';
-import { Play, Star, Settings, Award, AlertCircle, Cpu, Clock, Calendar } from 'lucide-react';
+import { Play, Settings, Award, Cpu, Clock, Calendar } from 'lucide-react';
 
 export default function ModelsPage() {
   const { 
@@ -13,7 +13,8 @@ export default function ModelsPage() {
     setDefaultModel,
     startTraining,
     trainingJobId,
-    trainingStatus 
+    trainingStatus,
+    trainingError
   } = useAppStore();
 
   const [selectedModelId, setSelectedModelId] = useState(null);
@@ -23,12 +24,12 @@ export default function ModelsPage() {
   // Form states for training
   const [modelType, setModelType] = useState('ensemble');
   const [runHpo, setRunHpo] = useState(false);
-  const [hpoTrials, setHpoTrials] = useState(50);
+  const [hpoTrials, setHpoTrials] = useState(10);
   const [datasetMode, setDatasetMode] = useState('synthetic');
 
   useEffect(() => {
     fetchModels();
-  }, []);
+  }, [fetchModels]);
 
   // Fetch details when a model is selected
   useEffect(() => {
@@ -93,6 +94,11 @@ export default function ModelsPage() {
             </div>
 
             <form onSubmit={handleTrain} className="space-y-4">
+              {trainingError && (
+                <p role="alert" className="rounded-lg border border-accentRed/30 bg-accentRed/10 p-3 text-xs text-[#f87171]">
+                  {trainingError}
+                </p>
+              )}
               <div>
                 <label className="text-[10px] text-textSecondary uppercase tracking-wider font-semibold font-mono block mb-1">Model Selection</label>
                 <select
@@ -116,7 +122,7 @@ export default function ModelsPage() {
                   onChange={(e) => setDatasetMode(e.target.value)}
                   className="w-full bg-[#161b27] border border-customBorder rounded-lg text-xs p-2.5 font-sans font-semibold text-textPrimary focus:outline-none focus:border-accentBlue cursor-pointer"
                 >
-                  <option value="synthetic">Synthetic Fallback (50,000 logs)</option>
+                  <option value="synthetic">Synthetic workload sample</option>
                   <option value="real">Real Trace / Uploaded Directory</option>
                 </select>
               </div>
@@ -136,11 +142,11 @@ export default function ModelsPage() {
 
                   {runHpo && (
                     <div>
-                      <label className="text-[9px] text-textSecondary uppercase tracking-wider font-semibold font-mono block mb-1">Optuna Trials (1 - 200)</label>
+                      <label className="text-[9px] text-textSecondary uppercase tracking-wider font-semibold font-mono block mb-1">Optuna Trials (1 - 20)</label>
                       <input
                         type="number"
                         min="10"
-                        max="200"
+                        max="20"
                         value={hpoTrials}
                         onChange={(e) => setHpoTrials(e.target.value)}
                         className="w-full bg-[#161b27] border border-customBorder rounded-lg text-xs p-2 font-mono text-textPrimary focus:outline-none focus:border-accentBlue"

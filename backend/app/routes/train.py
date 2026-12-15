@@ -16,8 +16,13 @@ def train_model(request: TrainRequest, background_tasks: BackgroundTasks):
             status_code=400, 
             detail=f"Invalid model_type. Must be one of {allowed_types}"
         )
+    if request.dataset_mode not in {"synthetic", "real"}:
+        raise HTTPException(status_code=400, detail="dataset_mode must be 'synthetic' or 'real'.")
         
-    job_id = create_training_job()
+    try:
+        job_id = create_training_job()
+    except RuntimeError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
     
     # Estimate time remaining based on model selection and HPO flag
     est_minutes = 1

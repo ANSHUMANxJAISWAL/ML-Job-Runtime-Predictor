@@ -27,16 +27,15 @@ export const apiClient = {
   // Explainability
   explainLocal: (jobData) => api.post('/explain', jobData).then(res => res.data),
   explainGlobal: (modelId = 'default') => api.get(`/explain/global`, { params: { model_id: modelId } }).then(res => res.data),
-  explainWhatIf: (whatifData, modelId = 'default') => api.post('/explain/whatif', whatifData, { params: { model_id: modelId } }).then(res => res.data),
+  explainWhatIf: (whatifData, modelId = 'default', signal) => api.post('/explain/whatif', whatifData, {
+    params: { model_id: modelId },
+    signal,
+  }).then(res => res.data),
   
   // Dataset
   getDataStats: (mode = 'synthetic') => api.get('/data/stats', { params: { mode } }).then(res => res.data),
   getDataSample: (mode = 'synthetic') => api.get('/data/sample', { params: { mode } }).then(res => res.data),
-  uploadDataset: (formData) => api.post('/data/upload', formData, {
-    headers: {
-      'Content-Type': 'multipart/form-data',
-    },
-  }).then(res => res.data),
+  uploadDataset: (formData) => api.post('/data/upload', formData).then(res => res.data),
 };
 
 export function format_runtime_human(seconds) {

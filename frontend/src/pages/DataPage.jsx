@@ -3,7 +3,7 @@ import { useAppStore } from '../store/appStore';
 import { apiClient } from '../api/client';
 import BatchUpload from '../components/BatchUpload';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import { Database, FileText, BarChart3, HelpCircle, GitCommit, Check, Loader2, ArrowRight } from 'lucide-react';
+import { Database, FileText, BarChart3, GitCommit, Loader2 } from 'lucide-react';
 
 export default function DataPage() {
   const { 
@@ -20,11 +20,17 @@ export default function DataPage() {
 
   useEffect(() => {
     fetchDatasetInfo(dataMode);
-  }, [dataMode]);
+  }, [dataMode, fetchDatasetInfo]);
 
   const handleCustomUpload = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
+
+    if (file.size > 10 * 1024 * 1024) {
+      setUploadStatus({ type: 'error', message: 'Dataset CSV files must be 10 MB or smaller.' });
+      e.target.value = null;
+      return;
+    }
 
     setIsUploading(true);
     setUploadStatus(null);

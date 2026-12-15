@@ -1,6 +1,5 @@
 import numpy as np
 import pandas as pd
-import shap
 from typing import Dict, List, Any, Tuple, Optional
 from app.models.schemas import JobInput, LocalSHAPExplanation, SHAPContribution, WhatIfResponse, WhatIfResult
 from app.models.registry import model_registry
@@ -25,6 +24,7 @@ def compute_global_shap(model: Any, X_sample: np.ndarray, feature_names: List[st
     Called during training to cache results.
     """
     try:
+        import shap
         # Initialize explainer
         explainer = shap.TreeExplainer(model)
         shap_values = explainer.shap_values(X_sample)
@@ -135,7 +135,14 @@ class Explainer:
         # Determine actual prediction
         if model_type == "baseline":
             # Heuristic explanation
-            pred_val = float(artifacts["model"].predict(df_input)[0])
+            cleaned_df = preprocessor.clean_and_impute(df_input, is_training=False)
+            from app.data.feature_engineering import engineer_features
+            engineered_df, _ = engineer_features(
+                cleaned_df,
+                is_training=False,
+                historical_means=preprocessor.historical_means,
+            )
+            pred_val = float(artifacts["model"].predict(engineered_df)[0])
             base_value = float(artifacts["model"].global_median)
             shap_contributions = []
             
@@ -174,6 +181,7 @@ class Explainer:
         # Try computing true SHAP values
         if actual_type in ["xgboost", "lightgbm", "random_forest"]:
             try:
+                import shap
                 explainer = shap.TreeExplainer(tree_model)
                 shap_values_obj = explainer.shap_values(X_processed)
                 
@@ -291,8 +299,8 @@ class Explainer:
         results: List[WhatIfResult] = []
         
         for var in variations:
-            feature_name = var["feature"]
-            values = var["values"]
+            feature_name = var.feature
+            values = var.values
             
             for val in values:
                 # Clone base job and override the feature value

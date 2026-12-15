@@ -1,4 +1,5 @@
 from fastapi import APIRouter, HTTPException, Query
+from pydantic import ValidationError
 from app.models.schemas import JobInput, LocalSHAPExplanation, GlobalSHAPExplanation, WhatIfRequest, WhatIfResponse
 from app.inference.explainer import explainer
 from app.models.registry import model_registry
@@ -65,5 +66,7 @@ def explain_whatif(request: WhatIfRequest, model_id: str = Query("default")):
         return response
     except FileNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
+    except ValidationError as e:
+        raise HTTPException(status_code=422, detail=e.errors(include_url=False)) from e
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"What-If evaluation error: {str(e)}")

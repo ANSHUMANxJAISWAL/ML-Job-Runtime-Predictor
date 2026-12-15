@@ -176,5 +176,12 @@ docker compose up --build
 ```
 
 *   **Pre-training:** Automatically runs on startup to pre-fit the models on the synthetic trace.
+*   **Uploaded data:** CSV uploads must include an `actual_runtime` column in seconds. Uploaded data and trained model artifacts are stored in shared Docker volumes so both the API and trainer can access them.
 *   **FastAPI Docs:** Open `http://localhost:8000/docs` in your browser.
 *   **Web Dashboard:** Navigate to `http://localhost:5173` to explore the workspace!
+
+## Deploy on Render
+
+The repository includes a `render.yaml` blueprint for a free static frontend and a free Python API. Push this repository to GitHub, choose **New > Blueprint** in Render, connect the repository, and apply the blueprint. The API build fits a small synthetic baseline so predictions work immediately after deploy. The static site build receives its API URL at build time, and the API allows requests from the configured frontend origin.
+
+This is suitable for a demo, not a persistent production deployment. Render free web services sleep after 15 minutes without traffic and have an ephemeral filesystem. This app saves uploaded datasets and trained model files locally, so those files are lost on restarts, deploys, and sleep. Free web services also have limited CPU and memory; model training and SHAP calculations may time out or exceed memory. For a reliable deployment, use a paid API service with a persistent disk (or move datasets and model artifacts to durable object storage), then update `ARTIFACTS_DIR`, `DATA_DIR`, and `CORS_ORIGINS`. Do not store secrets in the frontend; any `VITE_*` value is public.

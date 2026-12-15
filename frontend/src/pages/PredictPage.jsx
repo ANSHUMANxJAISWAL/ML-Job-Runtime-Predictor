@@ -1,12 +1,13 @@
-import React, { useState } from 'react';
+import React, { lazy, Suspense, useState } from 'react';
 import { useAppStore } from '../store/appStore';
 import JobInputForm from '../components/JobInputForm';
 import PredictionResult from '../components/PredictionResult';
-import SHAPWaterfallChart from '../components/SHAPWaterfallChart';
-import WhatIfPanel from '../components/WhatIfPanel';
+
+const SHAPWaterfallChart = lazy(() => import('../components/SHAPWaterfallChart'));
+const WhatIfPanel = lazy(() => import('../components/WhatIfPanel'));
 
 export default function PredictPage() {
-  const { currentPrediction, currentExplanation, selectedModelId, predictionError } = useAppStore();
+  const { currentPrediction, currentExplanation, currentJob, selectedModelId, predictionError } = useAppStore();
   const [showExplain, setShowExplain] = useState(false);
   const [showWhatIf, setShowWhatIf] = useState(false);
 
@@ -37,18 +38,22 @@ export default function PredictPage() {
       {/* What-If Simulation Accordion */}
       {showWhatIf && currentPrediction && (
         <div className="w-full">
-          <WhatIfPanel 
-            baseJob={currentPrediction.feature_values} 
-            basePredictionSeconds={currentPrediction.predicted_runtime_seconds}
-            modelId={selectedModelId}
-          />
+          <Suspense fallback={<div className="rounded-xl border border-customBorder bg-surface p-6 text-xs text-textSecondary">Loading simulation tools…</div>}>
+            <WhatIfPanel
+              baseJob={currentJob}
+              basePredictionSeconds={currentPrediction.predicted_runtime_seconds}
+              modelId={selectedModelId}
+            />
+          </Suspense>
         </div>
       )}
 
       {/* SHAP waterfall chart */}
       {showExplain && currentExplanation && (
         <div className="w-full">
-          <SHAPWaterfallChart explanation={currentExplanation} />
+          <Suspense fallback={<div className="rounded-xl border border-customBorder bg-surface p-6 text-xs text-textSecondary">Loading explanation chart…</div>}>
+            <SHAPWaterfallChart explanation={currentExplanation} />
+          </Suspense>
         </div>
       )}
     </div>

@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import { Play, Pin, RefreshCw, Layers } from 'lucide-react';
+import { Pin, RefreshCw } from 'lucide-react';
 import { apiClient, format_runtime_human } from '../api/client';
 
 export default function WhatIfPanel({ baseJob, basePredictionSeconds, modelId }) {
@@ -32,26 +32,7 @@ export default function WhatIfPanel({ baseJob, basePredictionSeconds, modelId })
     }
   }, [baseJob, basePredictionSeconds]);
 
-  // Debounced execution of API call
-  useEffect(() => {
-    if (!baseJob) return;
-
-    if (debounceTimer.current) clearTimeout(debounceTimer.current);
-
-    debounceTimer.current = setTimeout(() => {
-      evaluateScenario();
-    }, 300);
-
-    return () => clearTimeout(debounceTimer.current);
-  }, [cpu, memory, tasks, priority, hour, modelId]);
-
-  // Re-run Partial Dependence calculations when base inputs or model changes
-  useEffect(() => {
-    if (!baseJob) return;
-    calculatePDP();
-  }, [cpu, memory, tasks, priority, hour, pdpFeature, modelId]);
-
-  const evaluateScenario = async () => {
+  const evaluateScenario = useCallback(async (signal) => {
     setIsEvaluating(true);
     try {
       const payload = {
@@ -71,20 +52,20 @@ export default function WhatIfPanel({ baseJob, basePredictionSeconds, modelId })
         ]
       };
       
-      const response = await apiClient.explainWhatIf(payload, modelId);
+      const response = await apiClient.explainWhatIf(payload, modelId, signal);
       if (response && response.original_prediction) {
         // Since original prediction is evaluated based on the base_job passed in,
         // it reflects our altered inputs!
         setNewPrediction(response.original_prediction);
       }
     } catch (e) {
-      console.error("Failed to evaluate what-if scenario:", e);
+      if (e.code !== 'ERR_CANCELED') console.error("Failed to evaluate what-if scenario:", e);
     } finally {
       setIsEvaluating(false);
     }
-  };
+  }, [baseJob, cpu, memory, tasks, priority, hour, modelId]);
 
-  const calculatePDP = async () => {
+  const calculatePDP = useCallback(async (signal) => {
     try {
       const activeJob = {
         ...baseJob,
@@ -119,7 +100,7 @@ export default function WhatIfPanel({ baseJob, basePredictionSeconds, modelId })
         ]
       };
 
-      const response = await apiClient.explainWhatIf(payload, modelId);
+      const response = await apiClient.explainWhatIf(payload, modelId, signal);
       if (response && response.variants) {
         const chartData = response.variants.map(v => ({
           value: v.new_value,
@@ -129,9 +110,33 @@ export default function WhatIfPanel({ baseJob, basePredictionSeconds, modelId })
         setPdpData(chartData);
       }
     } catch (e) {
-      console.error("Failed to compute Partial Dependence curve:", e);
+      if (e.code !== 'ERR_CANCELED') console.error("Failed to compute Partial Dependence curve:", e);
     }
-  };
+  }, [baseJob, cpu, memory, tasks, priority, hour, pdpFeature, modelId]);
+
+  // Debounce requests while inputs are changing and cancel stale results.
+  useEffect(() => {
+    if (!baseJob) return;
+
+    if (debounceTimer.current) clearTimeout(debounceTimer.current);
+    const controller = new AbortController();
+    debounceTimer.current = setTimeout(() => evaluateScenario(controller.signal), 300);
+
+    return () => {
+      clearTimeout(debounceTimer.current);
+      controller.abort();
+    };
+  }, [baseJob, evaluateScenario]);
+
+  useEffect(() => {
+    if (!baseJob) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => calculatePDP(controller.signal), 300);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [baseJob, calculatePDP]);
 
   const pinScenario = () => {
     const newPin = {
@@ -227,7 +232,7 @@ export default function WhatIfPanel({ baseJob, basePredictionSeconds, modelId })
             <input
               type="range"
               min="1"
-              max="1000"
+              max="10000"
               step="1"
               value={tasks}
               onChange={(e) => setTasks(e.target.value)}

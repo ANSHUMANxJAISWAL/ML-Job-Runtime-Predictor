@@ -1,6 +1,5 @@
 import React from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
-import { format_runtime_human } from '../api/client';
 
 export default function SHAPWaterfallChart({ explanation }) {
   if (!explanation || !explanation.shap_values || explanation.shap_values.length === 0) {

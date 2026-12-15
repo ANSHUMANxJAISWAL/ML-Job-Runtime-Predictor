@@ -1,0 +1,43 @@
+services:
+  - type: web
+    name: ml-job-runtime-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: >-
+      pip install -r requirements.txt &&
+      python -c "from app.training.trainer import train_and_register_model;
+      train_and_register_model(model_type='baseline', dataset_mode='synthetic')"
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.11
+      - key: ENVIRONMENT
+        value: production
+      - key: CORS_ORIGINS
+        value: https://ml-job-runtime-frontend.onrender.com
+      - key: DATA_DIR
+        value: ./data
+      - key: ARTIFACTS_DIR
+        value: ./artifacts
+      - key: OMP_NUM_THREADS
+        value: "1"
+      - key: OPENBLAS_NUM_THREADS
+        value: "1"
+      - key: MKL_NUM_THREADS
+        value: "1"
+      - key: NUMEXPR_NUM_THREADS
+        value: "1"
+
+  - type: web
+    name: ml-job-runtime-frontend
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    envVars:
+      - key: NODE_VERSION
+        value: 24.13.1
+      - key: VITE_API_URL
+        value: https://ml-job-runtime-api.onrender.com

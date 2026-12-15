@@ -1,4 +1,6 @@
 import os
+import re
+import threading
 import json
 import joblib
 import numpy as np
@@ -42,6 +44,8 @@ class ModelRegistry:
     def __init__(self, registry_dir: Path = settings.ARTIFACTS_DIR / "models"):
         self.registry_dir = registry_dir
         self.registry_dir.mkdir(parents=True, exist_ok=True)
+        self._cache_lock = threading.RLock()
+        self._cached_model = None
         self._init_registry_file()
 
     def _init_registry_file(self):
@@ -87,6 +91,8 @@ class ModelRegistry:
         
         joblib.dump(model, model_path)
         joblib.dump(preprocessor, preprocessor_path)
+        with self._cache_lock:
+            self._cached_model = None
 
         if shap_global:
             with open(model_folder / "shap_global.json", "w") as f:
@@ -126,7 +132,11 @@ class ModelRegistry:
         }
         
         # If there's no default model yet or we set default to ensemble, assign
-        if not reg_data.get("default_model") or reg_data["default_model"] == "default":
+        if (
+            not reg_data.get("default_model")
+            or reg_data["default_model"] == "default"
+            or reg_data["default_model"] not in reg_data["models"]
+        ):
             reg_data["default_model"] = model_id
             
         self._write_registry_data(reg_data)
@@ -140,21 +150,33 @@ class ModelRegistry:
         if model_id == "default":
             model_id = reg_data.get("default_model", settings.DEFAULT_MODEL_ID)
 
+        # Model IDs are used as directory names and must never escape the registry.
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", model_id):
+            raise FileNotFoundError(f"Model ID '{model_id}' not found in registry.")
+
         model_folder = self.registry_dir / model_id
         if not model_folder.exists() or not (model_folder / "metadata.json").exists():
-            # If not exists, check if any models are registered, otherwise raise FileNotFoundError
-            models = self.list_models()
-            if models:
-                model_id = models[0]["id"]
-                model_folder = self.registry_dir / model_id
-            else:
-                raise FileNotFoundError(f"Model ID '{model_id}' not found in registry.")
+            raise FileNotFoundError(f"Model ID '{model_id}' not found in registry.")
 
-        model = joblib.load(model_folder / "model.joblib")
-        preprocessor = joblib.load(model_folder / "preprocessor.joblib")
-        
-        with open(model_folder / "metadata.json", "r") as f:
-            metadata = json.load(f)
+        model_path = model_folder / "model.joblib"
+        preprocessor_path = model_folder / "preprocessor.joblib"
+        metadata_path = model_folder / "metadata.json"
+        if not model_path.is_file() or not preprocessor_path.is_file():
+            raise FileNotFoundError(f"Model '{model_id}' is missing required artifacts.")
+
+        signature = tuple(
+            (path.stat().st_mtime_ns, path.stat().st_size)
+            for path in (model_path, preprocessor_path, metadata_path)
+        )
+        with self._cache_lock:
+            if self._cached_model and self._cached_model[0] == model_id and self._cached_model[1] == signature:
+                cached = self._cached_model[2]
+                return dict(cached)
+
+            model = joblib.load(model_path)
+            preprocessor = joblib.load(preprocessor_path)
+            with open(metadata_path, "r") as f:
+                metadata = json.load(f)
 
         shap_global = None
         shap_file = model_folder / "shap_global.json"
@@ -162,13 +184,16 @@ class ModelRegistry:
             with open(shap_file, "r") as f:
                 shap_global = json.load(f)
 
-        return {
+        artifacts = {
             "model": model,
             "preprocessor": preprocessor,
             "metadata": metadata,
             "shap_global": shap_global,
             "model_dir": model_folder
         }
+        with self._cache_lock:
+            self._cached_model = (model_id, signature, artifacts)
+        return dict(artifacts)
 
     def list_models(self) -> List[Dict[str, Any]]:
         """
@@ -190,6 +215,8 @@ class ModelRegistry:
         reg_data = self._read_registry_data()
         if model_id == "default":
             model_id = reg_data.get("default_model", settings.DEFAULT_MODEL_ID)
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", model_id):
+            return None
             
         model_folder = self.registry_dir / model_id
         meta_file = model_folder / "metadata.json"
@@ -201,6 +228,8 @@ class ModelRegistry:
         return None
 
     def set_default_model(self, model_id: str):
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", model_id):
+            raise KeyError(f"Model {model_id} does not exist.")
         reg_data = self._read_registry_data()
         if model_id not in reg_data["models"]:
             model_folder = self.registry_dir / model_id

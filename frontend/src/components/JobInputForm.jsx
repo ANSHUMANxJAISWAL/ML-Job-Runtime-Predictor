@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Sparkles, HelpCircle, Shield, Cpu, Layers, HardDrive } from 'lucide-react';
+import React, { useState } from 'react';
+import { Sparkles, HelpCircle, Shield, Cpu, Layers } from 'lucide-react';
 import { useAppStore } from '../store/appStore';
 
 export default function JobInputForm() {
@@ -115,7 +115,9 @@ export default function JobInputForm() {
           onChange={(e) => setSelectedModelId(e.target.value)}
           className="w-full bg-[#161b27] border border-customBorder rounded-lg text-xs p-3 font-sans font-semibold text-textPrimary focus:outline-none focus:border-accentBlue cursor-pointer"
         >
-          <option value="default">System Default Ensemble</option>
+          <option value="default">
+            System Default{models.find(m => m.is_default) ? ` (${models.find(m => m.is_default).name})` : ''}
+          </option>
           {models.map(m => (
             <option key={m.id} value={m.id}>
               {m.name} {m.is_default ? '(Default)' : ''}
