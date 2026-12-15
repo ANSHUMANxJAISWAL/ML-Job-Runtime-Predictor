@@ -5,6 +5,11 @@ import BatchUpload from '../components/BatchUpload';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { Database, FileText, BarChart3, GitCommit, Loader2 } from 'lucide-react';
 
+const formatNumber = (value, digits = 0) => {
+  const number = Number(value);
+  return Number.isFinite(number) ? number.toFixed(digits) : '—';
+};
+
 export default function DataPage() {
   const { 
     datasetStats, 
@@ -191,15 +196,15 @@ export default function DataPage() {
                 </div>
                 <div className="bg-surface border border-customBorder p-4 rounded-xl">
                   <span className="text-[10px] text-textSecondary uppercase tracking-wider font-semibold font-mono block mb-1">Avg CPU Cores</span>
-                  <span className="text-lg font-bold font-mono text-textPrimary">{datasetStats.stats.cpu_request?.mean.toFixed(2)}</span>
+                  <span className="text-lg font-bold font-mono text-textPrimary">{formatNumber(datasetStats.stats.cpu_request?.mean, 2)}</span>
                 </div>
                 <div className="bg-surface border border-customBorder p-4 rounded-xl">
                   <span className="text-[10px] text-textSecondary uppercase tracking-wider font-semibold font-mono block mb-1">Avg Memory</span>
-                  <span className="text-lg font-bold font-mono text-textPrimary">{datasetStats.stats.memory_request?.mean.toFixed(1)} GB</span>
+                  <span className="text-lg font-bold font-mono text-textPrimary">{formatNumber(datasetStats.stats.memory_request?.mean, 1)} GB</span>
                 </div>
                 <div className="bg-surface border border-customBorder p-4 rounded-xl">
                   <span className="text-[10px] text-textSecondary uppercase tracking-wider font-semibold font-mono block mb-1">Avg Tasks Count</span>
-                  <span className="text-lg font-bold font-mono text-textPrimary">{Math.round(datasetStats.stats.num_tasks?.mean)}</span>
+                  <span className="text-lg font-bold font-mono text-textPrimary">{formatNumber(datasetStats.stats.num_tasks?.mean)}</span>
                 </div>
               </div>
 
@@ -269,9 +274,9 @@ export default function DataPage() {
                             key={`${rowFeat}-${colFeat}`}
                             style={{ backgroundColor: style.bg }}
                             className={`h-10 rounded-md border border-customBorder/30 flex items-center justify-center font-mono text-[10px] font-bold ${style.text} transition-all duration-300 hover:scale-[1.08] cursor-help`}
-                            title={`${rowFeat} ↔ ${colFeat}: ${val.toFixed(4)}`}
+                            title={`${rowFeat} ↔ ${colFeat}: ${formatNumber(val, 4)}`}
                           >
-                            {val.toFixed(2)}
+                            {formatNumber(val, 2)}
                           </div>
                         );
                       })}
@@ -325,15 +330,15 @@ export default function DataPage() {
                     {datasetSample.map((row, index) => (
                       <tr key={index} className="hover:bg-[#161b27]/30 text-textSecondary">
                         <td className="p-3 font-semibold text-textPrimary">#{index + 1}</td>
-                        <td className="p-3">{row.cpu_request.toFixed(3)}</td>
-                        <td className="p-3">{row.memory_request.toFixed(3)}</td>
+                        <td className="p-3">{formatNumber(row.cpu_request, 3)}</td>
+                        <td className="p-3">{formatNumber(row.memory_request, 3)}</td>
                         <td className="p-3">{row.num_tasks}</td>
                         <td className="p-3">{row.priority}</td>
                         <td className="p-3">{row.scheduling_class}</td>
                         <td className="p-3 font-sans font-semibold text-textPrimary uppercase tracking-wide text-[9px]">{row.job_type}</td>
                         <td className="p-3">{row.time_of_day_hour}:00</td>
-                        <td className="p-3">{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][row.day_of_week]}</td>
-                        <td className="p-3 text-textPrimary font-bold">{row.actual_runtime.toFixed(1)}s</td>
+                        <td className="p-3">{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][Number(row.day_of_week)] ?? '—'}</td>
+                        <td className="p-3 text-textPrimary font-bold">{formatNumber(row.actual_runtime, 1)}s</td>
                       </tr>
                     ))}
                   </tbody>

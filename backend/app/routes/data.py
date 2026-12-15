@@ -124,14 +124,29 @@ def get_data_sample(
         # Clean infinite values and NaNs for JSON serialization
         sample = sample.fillna(0.0)
         
-        # Convert to records
+        # Serialize column-by-column so numeric values stay numeric in JSON.
+        # DataFrame.iterrows() coerces a mixed row to object dtype; numeric
+        # values from those rows can then be mistaken for strings by clients.
+        integer_columns = {
+            'num_tasks', 'priority', 'scheduling_class',
+            'time_of_day_hour', 'day_of_week',
+        }
         records = []
-        for _, row in sample.iterrows():
+        for row_index in range(len(sample)):
             record = {}
             for col in sample.columns:
-                val = row[col]
-                if isinstance(val, (np.integer, np.floating)):
-                    record[col] = float(val) if isinstance(val, np.floating) else int(val)
+                column = sample[col]
+                val = column.iloc[row_index]
+                if pd.isna(val):
+                    record[col] = None
+                elif pd.api.types.is_numeric_dtype(column.dtype):
+                    numeric_value = float(val)
+                    if not np.isfinite(numeric_value):
+                        record[col] = None
+                    elif col in integer_columns and numeric_value.is_integer():
+                        record[col] = int(numeric_value)
+                    else:
+                        record[col] = numeric_value
                 else:
                     record[col] = str(val)
             records.append(record)
