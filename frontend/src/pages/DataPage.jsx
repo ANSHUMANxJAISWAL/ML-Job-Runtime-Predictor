@@ -10,6 +10,7 @@ export default function DataPage() {
     datasetStats, 
     datasetSample, 
     datasetLoading, 
+    datasetError,
     fetchDatasetInfo,
     selectedModelId 
   } = useAppStore();
@@ -160,7 +161,18 @@ export default function DataPage() {
         </div>
       )}
 
-      {datasetLoading || !datasetStats ? (
+      {datasetError && !datasetLoading ? (
+        <div role="alert" className="rounded-xl border border-accentRed/30 bg-accentRed/10 p-5 text-sm text-[#f87171]">
+          <p>{datasetError}</p>
+          <button
+            type="button"
+            onClick={() => fetchDatasetInfo(dataMode)}
+            className="mt-3 rounded-lg border border-accentRed/40 px-3 py-1.5 text-xs font-semibold hover:bg-accentRed/10"
+          >
+            Retry
+          </button>
+        </div>
+      ) : datasetLoading || !datasetStats ? (
         <div className="flex flex-col items-center justify-center h-80 bg-surface rounded-xl border border-customBorder">
           <Loader2 className="animate-spin text-accentBlue mb-3" size={24} />
           <p className="text-xs text-textSecondary">Loading dataset profiles statistics...</p>

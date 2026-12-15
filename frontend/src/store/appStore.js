@@ -73,8 +73,9 @@ export const useAppStore = create((set, get) => ({
   datasetStats: null,
   datasetSample: [],
   datasetLoading: false,
+  datasetError: null,
   fetchDatasetInfo: async (mode = 'synthetic') => {
-    set({ datasetLoading: true });
+    set({ datasetLoading: true, datasetError: null });
     try {
       const [stats, sample] = await Promise.all([
         apiClient.getDataStats(mode),
@@ -83,7 +84,12 @@ export const useAppStore = create((set, get) => ({
       set({ datasetStats: stats, datasetSample: sample, datasetLoading: false });
     } catch (err) {
       console.error('Failed to load dataset details:', err);
-      set({ datasetLoading: false });
+      set({
+        datasetLoading: false,
+        datasetStats: null,
+        datasetSample: [],
+        datasetError: err.response?.data?.detail || 'Could not load this dataset. Please retry.'
+      });
     }
   },
 

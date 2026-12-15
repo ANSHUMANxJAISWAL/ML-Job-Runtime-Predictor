@@ -16,14 +16,21 @@ def get_data_stats(mode: str = Query("synthetic", pattern="^(synthetic|real)$"))
         df = load_dataset(mode=mode)
         
         # Calculate numeric statistics
+        if df.empty:
+            raise HTTPException(status_code=422, detail="The selected dataset contains no records.")
+
         numeric_cols = ['cpu_request', 'memory_request', 'num_tasks', 'priority', 'actual_runtime']
         stats = {}
         for col in numeric_cols:
             if col in df.columns:
-                series = df[col]
+                series = pd.to_numeric(df[col], errors='coerce')
+                series = series[np.isfinite(series)]
+                if series.empty:
+                    continue
+                std = float(series.std())
                 stats[col] = {
                     "mean": float(series.mean()),
-                    "std": float(series.std()),
+                    "std": std if np.isfinite(std) else 0.0,
                     "min": float(series.min()),
                     "max": float(series.max()),
                     "p25": float(series.quantile(0.25)),
@@ -39,9 +46,19 @@ def get_data_stats(mode: str = Query("synthetic", pattern="^(synthetic|real)$"))
         sched_stats = {str(k): int(v) for k, v in sched_counts.items()}
         
         # Runtime distribution histogram (log scale binning)
-        runtimes = df['actual_runtime'].values
-        # Create bins on log scale to capture wide variance
-        bins = np.logspace(np.log10(max(1.0, runtimes.min())), np.log10(runtimes.max()), 25)
+        runtimes = pd.to_numeric(df['actual_runtime'], errors='coerce').to_numpy(dtype=float)
+        runtimes = runtimes[np.isfinite(runtimes) & (runtimes > 0)]
+        if runtimes.size == 0:
+            raise HTTPException(status_code=422, detail="The selected dataset has no finite positive runtimes.")
+
+        # Use positive, increasing logarithmic bins for subsecond as well as long jobs.
+        runtime_min = float(runtimes.min())
+        runtime_max = float(runtimes.max())
+        if np.isclose(runtime_min, runtime_max):
+            padding = max(runtime_min * 0.05, np.finfo(float).eps)
+            bins = np.linspace(max(np.finfo(float).tiny, runtime_min - padding), runtime_max + padding, 25)
+        else:
+            bins = np.geomspace(runtime_min, runtime_max, 25)
         counts, edge = np.histogram(runtimes, bins=bins)
         
         histogram = []
@@ -54,7 +71,10 @@ def get_data_stats(mode: str = Query("synthetic", pattern="^(synthetic|real)$"))
             })
             
         # Pearson correlations grid
-        corr_matrix = df[['cpu_request', 'memory_request', 'num_tasks', 'priority', 'actual_runtime']].corr().fillna(0.0)
+        correlation_data = df[['cpu_request', 'memory_request', 'num_tasks', 'priority', 'actual_runtime']].apply(
+            pd.to_numeric, errors='coerce'
+        ).replace([np.inf, -np.inf], np.nan).fillna(0.0)
+        corr_matrix = correlation_data.corr().fillna(0.0)
         correlations = []
         for col_a in corr_matrix.index:
             for col_b in corr_matrix.columns:
@@ -72,6 +92,8 @@ def get_data_stats(mode: str = Query("synthetic", pattern="^(synthetic|real)$"))
             "runtime_histogram": histogram,
             "correlations": correlations
         }
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Stats calculation error: {str(e)}")
 
